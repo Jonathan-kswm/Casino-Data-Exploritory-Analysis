@@ -1,0 +1,19 @@
+# Large raw data (over GitHub's 100 MB file limit)
+all_casino_details2.csv
+all_casino_details2.csv.zip
+
+# R and RStudio local files (casino.Rproj is tracked)
+.RData
+.Rhistory
+.Rproj.user/
+.Ruserdata
+.RDataTmp*
+.Renviron
+
+# IDE settings
+.idea/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
