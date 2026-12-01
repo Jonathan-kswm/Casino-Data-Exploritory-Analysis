@@ -150,5 +150,32 @@ head(winningPlayers)
 head(losingPlayers)
 
 #---- How are all winnings and losses distributed across the casino ----
-hist(allCasino$WON)
+# histogram of winnings
+h <- hist(allCasino$WON,
+          breaks = seq(from = 0, to = ceiling(max(allCasino$WON) / 1000) * 1000, by = 1000),
+          plot = FALSE)
 
+# log y axis so the rare large wins are visible
+# (empty bins are dropped because log(0) can't be plotted)
+par(mfrow = c(1, 1))
+keep <- h$counts > 0
+plot(h$mids[keep], h$counts[keep], type = "h", log = "y",
+     main = "Distribution of winnings", xlab = "WON",
+     ylab = "Frequency (log scale)")
+
+# histogram of bets
+h2 <- hist(allCasino$BET, breaks = seq(from = 0, to = ceiling(max(allCasino$BET)/1000)*1000, by =1000))
+par(mfrow = c(1,1))
+keep <- h2$counts > 0
+plot(h2$mids[keep], h2$counts[keep], type = "h", log = "y",
+     main = "Distribution of bets", xlab = "bets", ylab = "Freq (log scale)")
+
+# histogram of profits
+h3 <- hist(allCasino$PROFIT,
+           breaks = seq(from = floor(min(allCasino$PROFIT) / 100000) * 100000,
+                        to = ceiling(max(allCasino$PROFIT) / 100000) * 100000, by = 100000),
+           plot = FALSE)
+keep <- h3$counts > 0
+plot(h3$mids[keep], h3$counts[keep], type = "h", log = "y",
+     main = "Distribution of profits", xlab = "PROFIT",
+     ylab = "Frequency (log scale)")
