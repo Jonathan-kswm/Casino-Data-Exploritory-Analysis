@@ -3,6 +3,14 @@ all_casino_details2.csv
 all_casino_details2.csv.zip
 *.csv
 
+#plot output
+*.png
+*.svg
+*.jpeg
+*.mp4
+*.mp3
+*.mkv
+
 # R and RStudio local files (casino.Rproj is tracked)
 .RData
 .Rhistory
