@@ -362,7 +362,7 @@ png("playersum_piars.png", width = 1920, height = 1080)
 pairs(playerSummary[, !(names(playerSummary) %in% c("USER_ID", "MAIN_GAME"))])
 dev.off()
 
-# that full set of pairs did not necessarily reveil anything that interesting
+# that full set of pairs did not necessarily revel anything that interesting
 # we can be more selective
 
 # first though we will look at the whole dataset pairs
