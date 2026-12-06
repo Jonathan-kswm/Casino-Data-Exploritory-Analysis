@@ -1,3 +1,5 @@
+library(moments)
+
 # player data
 allCasino <- read.csv("all_casino_details2.csv")
 # 3 casino profit data
@@ -179,3 +181,177 @@ keep <- h3$counts > 0
 plot(h3$mids[keep], h3$counts[keep], type = "h", log = "y",
      main = "Distribution of profits", xlab = "PROFIT",
      ylab = "Frequency (log scale)")
+
+# histogram of each player's total p/l, log y axis like the ones above
+h4 <- hist(playerSummary$CUM_WINLOSS,
+           breaks = seq(from = floor(min(playerSummary$CUM_WINLOSS) / 100000) * 100000,
+                        to = ceiling(max(playerSummary$CUM_WINLOSS) / 100000) * 100000, by = 100000),
+           plot = FALSE)
+keep <- h4$counts > 0
+
+# plot(h4) can't use a log axis, so draw the 100000 wide bars with rect() instead
+# bars start at 0.5 rather than 0 (log(0) can't be drawn), so bins with 1 player still show
+png("player_pl_hist.png", width = 1920, height = 1080)
+plot(NULL, log = "y",
+     xlim = range(h4$breaks), ylim = c(0.5, max(h4$counts)),
+     main = "Distribution of player p/l", xlab = "CUM_WINLOSS",
+     ylab = "Frequency (log scale)")
+rect(xleft = head(h4$breaks, -1)[keep], ybottom = 0.5,
+     xright = tail(h4$breaks, -1)[keep], ytop = h4$counts[keep],
+     col = "grey", border = "black")
+dev.off()
+
+# take a step back and look at the mean and variance of things like p/l
+mean_total_pl <- mean(playerSummary$CUM_WINLOSS)
+var_total_pl <- var(playerSummary$CUM_WINLOSS)
+
+# after looking at distribution of profits maybe pl follows a normal dist
+
+prop_x <- seq(-20000, 20000, length=10000)
+prop_y <- dnorm(prop_x, mean = mean_total_pl, sd = sqrt(var_total_pl))
+
+plot(prop_x, prop_y, type = "l", lwd = 2, axes = TRUE, xlab = "", ylab = "")
+
+qqnorm(playerSummary$CUM_WINLOSS)
+# after looking at the qq plot for this it may suggest that there are infact heavier tails 
+# than a traditional normal distribution
+
+# while players are independent we also have no notion for session length, only 
+# session freq
+
+# we can try to check weather our assumption of pl following a normal dist is good
+# by carrying out a chi^2 goodness of fit test
+# H0: PL follows a normal distribution
+# H1: PL does not follow a normal distribution
+
+k <- floor(2*(length(playerSummary$CUM_WINLOSS))^(2/5))
+# this will be the number of bins that we split the data into
+
+# bin boundaries c0, c1, ..., ck (k equal width bins from min to max)
+# these are set explicitly so the expected values use the same bins as the observed counts
+pl_breaks <- seq(min(playerSummary$CUM_WINLOSS), max(playerSummary$CUM_WINLOSS),
+                 length.out = k + 1)
+
+split_pl_data <- as.vector(table(cut(playerSummary$CUM_WINLOSS, pl_breaks,
+                                     include.lowest = TRUE)))
+
+# expected count in each bin if PL ~ N(xbar, s^2):
+# Ei = n[phi((ci - xbar)/s) - phi((ci-1 - xbar)/s)]
+E <- function(vect, breaks){
+  n <- length(vect)
+  xbar <- mean(vect)
+  s <- sd(vect)
+
+  # z scores of the bin boundaries
+  z <- (breaks - xbar) / s
+  # the first and last bins take in the tails, so the probabilities add up to 1
+  # and the expected counts add up to n
+  z[1] <- -Inf
+  z[length(z)] <- Inf
+
+  # pnorm is phi, the standard normal cdf
+  # z[-1] are the upper boundaries ci, z[-length(z)] are the lower boundaries ci-1
+  n * (pnorm(z[-1]) - pnorm(z[-length(z)]))
+}
+
+expected_pl <- E(playerSummary$CUM_WINLOSS, pl_breaks)
+
+# most of the k bins are far out in the tails where the normal expects ~0 players,
+# and dividing by an expected count of ~0 gives Inf. the chi^2 approximation also
+# needs every Ei >= 5, so neighbouring bins are merged (left to right) until each
+# merged bin has an expected count of at least 5
+mergeBins <- function(observed, expected, min_expected = 5){
+  # group number for each original bin
+  group <- integer(length(expected))
+  current <- 1
+  running_E <- 0
+  for (i in seq_along(expected)) {
+    group[i] <- current
+    running_E <- running_E + expected[i]
+    if (running_E >= min_expected) {
+      current <- current + 1
+      running_E <- 0
+    }
+  }
+  # if the last group ended up below the minimum, join it onto the one before
+  if (running_E > 0 && running_E < min_expected) {
+    group[group == current] <- current - 1
+  }
+
+  list(observed = as.vector(tapply(observed, group, sum)),
+       expected = as.vector(tapply(expected, group, sum)))
+}
+
+merged_pl <- mergeBins(split_pl_data, expected_pl)
+
+test_statistic <- sum((merged_pl$observed - merged_pl$expected)^2 / merged_pl$expected)
+
+# degrees of freedom: number of bins - 1 - 2 (mean and sd were estimated from the data)
+pl_df <- length(merged_pl$expected) - 1 - 2
+
+p_value <- pchisq(test_statistic, df = pl_df, lower.tail = FALSE)
+
+# plot the chi^2 distribution the test statistic is compared against
+# x runs from 0 to the 99.9th percentile so the whole curve fits on the plot
+alpha <- 0.05
+critical_value <- qchisq(1 - alpha, df = pl_df)
+
+x_plot <- seq(0, qchisq(0.999, df = pl_df), length = 1000)
+y_plot <- dchisq(x_plot, df = pl_df)
+
+par(mfrow = c(1, 1))
+plot(x_plot, y_plot, type = "l", lwd = 2,
+     main = paste0("Chi-squared distribution, df = ", pl_df),
+     xlab = expression(chi^2), ylab = "Density")
+
+# shade the rejection region (the top 5%)
+reject <- x_plot >= critical_value
+polygon(c(critical_value, x_plot[reject], max(x_plot)),
+        c(0, y_plot[reject], 0),
+        col = "tomato", border = NA)
+abline(v = critical_value, lty = 2, col = "red")
+text(critical_value, max(y_plot) * 0.6, pos = 4, col = "red",
+     labels = paste0("critical value = ", round(critical_value, 2)))
+
+# the test statistic is far off the right side of the plot, so point to it
+# instead of plotting it at its true position
+arrows(max(x_plot) * 0.75, max(y_plot) * 0.3, max(x_plot), max(y_plot) * 0.3,
+       length = 0.1, lwd = 2)
+text(max(x_plot) * 0.75, max(y_plot) * 0.3, pos = 3,
+     labels = paste0("test statistic = ", round(test_statistic), " (off the chart)"))
+
+# from the graph we can clearly see that we can reject H0 at the 5% significance level
+# suggesting that we may want to look for a different distribution
+
+# from the qqnorm plot we think that the true distribution of pl
+# may have heavier tails than that of the normal distribution
+
+# try the t distribution
+
+# the 5x5 grid is too big for the plot pane, so it is saved to a pdf instead
+png("t_qqplots.png", width = 1920, height = 1080)
+par(mfrow = c(5, 5))
+for (i in 1:25){
+  q_theory <- qt(ppoints(length(playerSummary$CUM_WINLOSS)), df = i)
+
+  # pch = "." keeps the pdf small, there are 260k points in each panel
+  qqplot(q_theory, playerSummary$CUM_WINLOSS, pch = ".",
+         main = paste0("t distribution, df = ", i),
+         xlab = "Theoretical t quantiles",
+         ylab = "Sample quantiles")
+
+  qqline(playerSummary$CUM_WINLOSS, distribution = function(p) qt(p, df = i),
+         col = "red")
+}
+dev.off()
+
+# looking at that they all look shit like the normal qq plot
+
+# why don't we have a look at the sqew and kurtosis
+pl_skew <- skewness(playerSummary$CUM_WINLOSS)
+pl_kurtosis <- kurtosis(playerSummary$CUM_WINLOSS)
+
+# from this we get that the distribution of pl is right tailed
+# which makes sense as players loose to the house
+# and kurtosis is high so it is likely to have extreem outliers
+
