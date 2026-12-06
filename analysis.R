@@ -353,5 +353,20 @@ pl_kurtosis <- kurtosis(playerSummary$CUM_WINLOSS)
 
 # from this we get that the distribution of pl is right tailed
 # which makes sense as players loose to the house
-# and kurtosis is high so it is likely to have extreem outliers
+# and kurtosis is high so it is likely to have extreme outlines
 
+# it is possibly impractical to try and find an exact probability distribution for
+# player pl
+
+png("playersum_piars.png", width = 1920, height = 1080)
+pairs(playerSummary[, !(names(playerSummary) %in% c("USER_ID", "MAIN_GAME"))])
+dev.off()
+
+# that full set of pairs did not necessarily reveil anything that interesting
+# we can be more selective
+
+# first though we will look at the whole dataset pairs
+
+png("allcasino_pairs", width = 1920, height = 1080)
+pairs(allCasino)
+dev.off()
