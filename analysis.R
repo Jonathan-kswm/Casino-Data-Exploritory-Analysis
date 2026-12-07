@@ -367,6 +367,56 @@ dev.off()
 
 # first though we will look at the whole dataset pairs
 
-png("allcasino_pairs", width = 1920, height = 1080)
-pairs(allCasino)
-dev.off()
+# store the casino game as a factor, so it has a fixed set of levels
+# (and an integer code for each one) that pairs can plot
+allCasino$GAME_TYPE <- factor(allCasino$GAME_TYPE)
+levels(allCasino$GAME_TYPE)
+allCasino$GAME_NAME <- factor(allCasino$GAME_NAME)
+levels(allCasino$GAME_NAME)
+
+# we can't easily call pairs on all casino
+
+playerSummary$MAIN_GAME <- factor(playerSummary$MAIN_GAME)
+
+# one colour per game, in the same order as levels(playerSummary$MAIN_GAME)
+# (a letter can't be used as the symbol: Slots/Sport and Poker/P2P would match)
+colours <- c("red3",         # Aviator
+             "blue",         # Exchange
+             "black",        # General
+             "darkorange",   # Live Casino
+             "darkgreen",    # P2P
+             "magenta3",     # Poker
+             "grey70",       # Slots (pale as it is most of the players)
+             "deepskyblue3") # Sport
+games <- levels(playerSummary$MAIN_GAME)
+
+# draw the most common games first so the rare ones end up on top
+game_sizes <- table(playerSummary$MAIN_GAME)
+draw_order <- order(game_sizes[playerSummary$MAIN_GAME], decreasing = TRUE)
+plot_data <- playerSummary[draw_order, ]
+
+# most p/l values are near 0 with a few huge ones, so the y axis uses asinh,
+# which behaves like a log scale but also works for 0 and negative values
+pl_ticks <- c(-1e6, -1e5, -1e4, -1e3, -100, 0, 100, 1e3, 1e4, 1e5, 1e6)
+
+par(mfrow = c(1, 1))
+plot(asinh(CUM_WINLOSS / 100) ~ MAIN_GAME_COUNT, data = plot_data,
+     col = colours[MAIN_GAME], pch = 16, cex = 0.5,
+     ylim = asinh(range(pl_ticks) / 100), yaxt = "n",
+     main = "Player p/l against times they played their main game",
+     xlab = "MAIN_GAME_COUNT", ylab = "CUM_WINLOSS (asinh scale)")
+axis(2, at = asinh(pl_ticks / 100), las = 1, cex.axis = 0.7,
+     labels = format(pl_ticks, big.mark = ",", scientific = FALSE, trim = TRUE))
+abline(h = 0, lty = 2)
+legend("topleft", legend = games, col = colours, pch = 16, ncol = 4,
+       title = "Main game", cex = 0.8, bg = "white")
+
+
+# ---- A better Idea ----
+
+# I think what we need to do is track players over time
+# Create plots of game instance (cumulative count as we don't have hours)
+# and the cumulative winloss at a given instance.
+# Each different game type has its own colour
+
+# if we split by player the main database we could achive this
